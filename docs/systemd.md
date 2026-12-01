@@ -152,7 +152,7 @@ it is not reached through a proxy or a tunnel.
 | `/opt/gatewaycli/` | the program; replaced by an update |
 | `/etc/gatewaycli/you.pub` | the key given to `root` at every start |
 | `/etc/systemd/system/gatewaycli.service` | the unit |
-| `/var/lib/gatewaycli/` | everything the gateway keeps: `configuration.json`, the accounts, the certificate store, the SSH host key, its connections (`ocpp-connections/`) and what is held back for a CSMS (`ocpp-buffer/`) |
+| `/var/lib/gatewaycli/` | everything the gateway keeps: `configuration.json`, the accounts, the certificate store, the SSH host key, its connections (`connections/`) and what is held back for a CSMS (`ocpp-buffer/`) |
 | `/var/log/gatewaycli/` | its log files, the metrological log among them - what SFTP serves under `/logs` |
 
 The unit runs the gateway as a user systemd makes up for it

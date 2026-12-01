@@ -270,7 +270,7 @@ by itself is dialled at the start and from the moment it is written down, and
 dialled again when it is lost. The keys a connection signs in with over SSH
 stand among the client identities, on their **New key** tab.
 
-The store is `ocpp-connections/` beside the configuration file. Who the gateway
+The store is `connections/` beside the configuration file. Who the gateway
 is in OCPP - `gw001` unless said otherwise - is the `ocpp` section of the
 configuration file, with the fields a local controller's has:
 
@@ -881,7 +881,7 @@ Started by systemd, and only then:
   does at the console.
 - **What it keeps is in `/var/lib/gatewaycli`** (0700): the configuration
   file, the accounts, the certificate store, the SSH host key, the connections
-  in `ocpp-connections/` and what is held back for a CSMS in `ocpp-buffer/` -
+  in `connections/` and what is held back for a CSMS in `ocpp-buffer/` -
   kept across restarts and updates of the binary. The log files are in
   `/var/log/gatewaycli`, and they are what SFTP serves under `/logs`.
   `--config`, `--accounts` and `--log-file` still win.
