@@ -854,8 +854,11 @@ rules now refuse ends, and the log says which rule refused whom, from where.
 On Linux the gateway runs as a systemd service as every program of the family
 does, without a line of its own - [WWCP_Node's
 README](https://github.com/OpenChargingCloud/WWCP_Node#running-under-systemd)
-says how in full. `--systemd-unit` writes the unit instead of starting the
-gateway, and the unit starts it with the rest of the command line:
+says how in full. **[docs/systemd.md](docs/systemd.md) is the installation
+step by step**: building it for the target, the unit, the first sign-in, the
+firewall, updating and removing it. In short, `--systemd-unit` writes the unit
+instead of starting the gateway, and the unit starts it with the rest of the
+command line:
 
 ```
 dotnet publish GatewayCLI --configuration Release --runtime linux-x64 --output /opt/gatewaycli

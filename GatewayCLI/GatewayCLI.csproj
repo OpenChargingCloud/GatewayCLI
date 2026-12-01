@@ -6,6 +6,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>cloud.charging.open.Gateway</RootNamespace>
+
+    <!--
+      WWCP_OCPPv1.6 and WWCP_OCPPv2.1 both copy HTTPRoot/libs/date.format.*
+      to their output, under the same relative path. A build lets the second
+      copy win; "dotnet publish" stops with NETSDK1152 instead - and so did
+      the first line of docs/systemd.md. Nothing of the gateway serves them:
+      its node's own HTTP APIs are switched off (Gateway.Connecting.cs).
+    -->
+    <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
   </PropertyGroup>
 
   <ItemGroup>
