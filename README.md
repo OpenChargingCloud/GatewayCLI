@@ -291,9 +291,10 @@ configuration file, the same pages and the same JSON API
 (`OCPPServingNode`).
 
 - **Charging stations** switches the server on and says how it listens: the
-  `ocppServer` section - address, port, the security profiles and OCPP versions
-  it takes, the names it is reachable as, TLS, connection limits, pings,
-  logging, and OCPP over the gateway's SSH server.
+  `webSocketServer` section - address, port, how a station may authenticate
+  (OCPP's security profiles) and the OCPP versions it takes, the names it is
+  reachable as, TLS, connection limits, pings, logging, and OCPP over the
+  gateway's SSH server.
 - **Logins and groups** are who may sign in, under the name its address ends
   with: by password, one-time password, SSH key, client certificate or the key
   pin of one, under the rules of its login group.
@@ -317,14 +318,19 @@ current key's carrier cannot be deleted or switched off. The CSMS is told of
 every switch over OCPP. Where nothing is valid, the port goes on showing the
 last certificate it showed rather than none, so that a station is never locked
 out by a certificate that ran out. Whether the port encrypts at all is decided
-when the station server starts: with something to present, and security profile
-2 or 3.
+when the station server starts: with something to present, and a
+`clientAuthentication` that names a way over TLS - `httpAuthOverTLS` or
+`tlsClientCertificate`, security profiles 2 and 3. Where it says nothing it
+names all three, `httpAuthWithoutTLS` among them. With nothing to present the
+port stays unencrypted, and the log says so; a section that allows only ways
+over TLS is not saved on the page while there is nothing to present.
 
 Off unless switched on, and at port **2354** where the section names none -
 beside the web interface on 2353, and not on a local controller's 2351:
 
 ```json
-"ocppServer": { "enabled": true, "port": 2354, "securityProfiles": [ 2, 3 ], "reachableAs": [ "gateway.example.org" ] }
+"webSocketServer": { "enabled": true, "port": 2354, "clientAuthentication": [ "httpAuthOverTLS", "tlsClientCertificate" ],
+                     "reachableAs": [ "gateway.example.org" ] }
 ```
 
 `"http3": true` takes WebSockets over HTTP/3 as well, on the UDP port of the
@@ -335,8 +341,9 @@ certificate when it starts, so HTTP/3 is started again whenever the port shows
 another one - a key switched to, a certificate that became valid or ran out;
 a station connected over HTTP/3 at that moment connects again. The section is the one a
 charging station has; a gateway has one port for every version of OCPP, offers
-OCPP 1.6 where `subprotocols` names `"ocpp1.6"`, and refuses `port16`, which is
-a station's.
+OCPP 1.6 where `subprotocols` names `"ocpp1.6"`. The fields of the section's
+former self, `ocppServer`, are refused - `port16` and `securityProfiles` -, and
+a section still called `ocppServer` is not read at all: the port stays off.
 
 A CSMS the gateway cannot dial dials it on the same port: written down on the
 **Connections** page as a connection the other end makes, it is let in under
@@ -375,8 +382,8 @@ the session that key opened at once; a key pin is taken away in any of the
 notations it can be given in - 64 hexadecimal digits, with or without colons,
 or curl's `sha256//` and base64. Where a key or a pin cannot let its station
 in - the station or its group switched off, a group that does not take it,
-OCPP over SSH switched off, the port unencrypted or without security profile
-3 - the answer says so beside it. Listing needs reading `stations`, which an operator
+OCPP over SSH switched off, the port unencrypted or not taking
+`tlsClientCertificate` (security profile 3) - the answer says so beside it. Listing needs reading `stations`, which an operator
 may; giving and taking away needs changing them, which only a `systemadmin`
 may. Both commands are WWCP_OCPP_Node's, shared with the local controller.
 
