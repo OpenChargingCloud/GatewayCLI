@@ -842,6 +842,61 @@ A rule misspelt is refused at the start rather than ignored, a session the
 rules now refuse ends, and the log says which rule refused whom, from where.
 
 
+### Running under systemd
+
+On Linux the gateway runs as a systemd service as every program of the family
+does, without a line of its own - [WWCP_Node's
+README](https://github.com/OpenChargingCloud/WWCP_Node#running-under-systemd)
+says how in full. `--systemd-unit` writes the unit instead of starting the
+gateway, and the unit starts it with the rest of the command line:
+
+```
+dotnet publish GatewayCLI --configuration Release --runtime linux-x64 --output /opt/gatewaycli
+mkdir -p /etc/gatewaycli
+cp you.pub /etc/gatewaycli/
+/opt/gatewaycli/GatewayCLI --systemd-unit --any --authorize-ssh-key root=/etc/gatewaycli/you.pub > /etc/systemd/system/gatewaycli.service
+systemctl daemon-reload
+systemctl enable --now gatewaycli
+journalctl -u gatewaycli -f
+ssh -p 22353 root@127.0.0.1
+```
+
+Started by systemd, and only then:
+
+- **No prompt.** The command line is the one over SSH, on 22353; with
+  `--no-ssh` there is none at all, and the journal says so as a warning.
+- **Ready when the stations can connect.** The unit is `Type=notify`, and the
+  gateway says `READY=1` once its web interface and its station server both
+  listen - a station server whose port cannot be had ends the start, as it
+  does at the console.
+- **What it keeps is in `/var/lib/gatewaycli`** (0700): the configuration
+  file, the accounts, the certificate store, the SSH host key, the connections
+  in `ocpp-connections/` and what is held back for a CSMS in `ocpp-buffer/` -
+  kept across restarts and updates of the binary. The log files are in
+  `/var/log/gatewaycli`, and they are what SFTP serves under `/logs`.
+  `--config`, `--accounts` and `--log-file` still win.
+- **The password of the first start stays out of the journal.** It goes into
+  `/var/lib/gatewaycli/first-start.txt`, 0600, with the private key where one
+  was made up: read it once with `sudo cat` and delete it. With
+  `--authorize-ssh-key`, as above, no key is made up.
+
+The unit lets the gateway bind a port below 1024 only where it is one on its
+command line - the web interface's, the SSH server's or the redirect's. The
+station server's port is in the configuration file (`webSocketServer`, 2354
+where it names none) and is not looked at when the unit is written: a station
+server on 443, say, needs
+
+```
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+```
+
+in the unit instead of its empty `CapabilityBoundingSet=`. Without them the
+gateway cannot take the port, does not start, and exits with 1 - which the
+unit does not restart (`RestartPreventExitStatus=1 2`), so it stays failed
+with the reason in the journal. A crash is restarted.
+
+
 ### Where things are
 
 | | |
