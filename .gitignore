@@ -313,13 +313,19 @@ web-login.json
 # The connections the gateway dials, beside the configuration file, with their
 # passwords and shared secrets and the SSH keys it signs in with: the store a
 # charging station and a local controller keep under the same name. Written
-# the first time something is put in it, and nobody's to commit.
-/ocpp-connections/
+# the first time something is put in it, and nobody's to commit. Beside it
+# what is held back for a CSMS that is gone - the messages of charging
+# sessions, to be sent once it is back.
+/connections/
+/ocpp-buffer/
 
 # The stores of the station server, beside the configuration file as a local
-# controller keeps them: the charging stations that may sign in, with their
-# password hashes and TOTP secrets; the chains their certificates may lead to;
-# and the keys and certificates the port presents, private keys among them.
+# controller keeps them: who may sign in over a WebSocket - the charging
+# stations among them -, with their password hashes and TOTP secrets, written
+# at every start; the chains their certificates may lead to; and the keys and
+# certificates the port presents, private keys among them. ocpp-stations.json
+# is what the logins were called before.
+/websocket-logins.json
 /ocpp-stations.json
 /ocpp-client-trust/
 /ocpp-server-keys/
