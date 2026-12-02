@@ -145,6 +145,48 @@ switched on; 22353 for the command line; 2353 for the web interface, where
 it is not reached through a proxy or a tunnel.
 
 
+## 7. Let systemd hold the ports (optional)
+
+With a `.socket` unit beside the service, systemd binds the ports itself and
+hands them to the gateway when it starts it. A station or a browser that
+connects while the gateway restarts waits instead of being refused, and a
+port below 1024 needs no capability. Write it with the same switches as the
+unit in step 3, but without `--authorize-ssh-key`, which is not about ports:
+
+```
+/opt/gatewaycli/GatewayCLI --systemd-socket --any | sudo tee /etc/systemd/system/gatewaycli.socket
+sudo systemctl daemon-reload
+sudo systemctl stop gatewaycli
+sudo systemctl enable --now gatewaycli.socket
+sudo systemctl start gatewaycli
+```
+
+The gateway is stopped first: while it runs, it holds the ports, and
+systemd refuses to listen on them (`Socket service gatewaycli.service
+already active, refusing.` in `journalctl -u gatewaycli.socket`).
+
+It holds the web interface (2353) and SSH (22353), on 127.0.0.1 or with
+`--any` on every address, and the charging stations' port 2354 on every
+address, as their server listens. The journal says which socket each
+listener took:
+
+```
+The web interface accepts on the socket systemd handed over: [::]:2353 ('gatewaycli.socket').
+The SSH server accepts on the socket systemd handed over: [::]:22353 ('gatewaycli.socket').
+The WebSocket server of OCPP accepts on the socket systemd handed over: [::]:2354 ('gatewaycli.socket').
+```
+
+Write the socket unit once the charging stations' server is switched on.
+While it is off, nothing takes port 2354: the journal warns that *nobody is
+accepted on it*, and a station that connects waits until it gives up
+instead of being refused. Where `webSocketServer` in the configuration file
+names another port, change the `ListenStream=2354` line to it.
+
+With the socket unit, a connection starts a gateway that is stopped. To stop
+it for good - for an update, say - stop both: `sudo systemctl stop
+gatewaycli.socket gatewaycli`.
+
+
 ## Where things are
 
 | | |
@@ -152,6 +194,7 @@ it is not reached through a proxy or a tunnel.
 | `/opt/gatewaycli/` | the program; replaced by an update |
 | `/etc/gatewaycli/you.pub` | the key given to `root` at every start |
 | `/etc/systemd/system/gatewaycli.service` | the unit |
+| `/etc/systemd/system/gatewaycli.socket` | the socket unit, where there is one (step 7) |
 | `/var/lib/gatewaycli/` | everything the gateway keeps: `configuration.json`, the accounts, the certificate store, the SSH host key, its connections (`connections/`) and what is held back for a CSMS (`ocpp-buffer/`) |
 | `/var/log/gatewaycli/` | its log files, the metrological log among them - what SFTP serves under `/logs` |
 
@@ -170,6 +213,25 @@ sudo nano /var/lib/gatewaycli/configuration.json
 sudo systemctl start gatewaycli
 ```
 
+The file is only there once something was written to it; until then the
+defaults decide, and `nano` makes it. With the socket unit, stop
+`gatewaycli.socket` as well, as in step 7.
+
+
+## Reloading
+
+```
+sudo systemctl reload gatewaycli
+```
+
+reads again, without a restart, what the gateway keeps in files and may
+change while it runs: the certificate store, the connections to the CSMS,
+and the chains the station port accepts for client certificates. It also
+opens the log file anew, for logrotate. The configuration file is not read
+again: its ports and addresses take a restart. The journal says
+`Reloading: ...` and `Reloaded.`, and what could not be read. More in
+WWCP_Node's README, [Reloading](../libs/WWCP_Node/README.md#reloading).
+
 
 ## Updating
 
@@ -183,6 +245,10 @@ sudo cp -r ~/gatewaycli/. /opt/gatewaycli/
 sudo chmod +x /opt/gatewaycli/GatewayCLI
 sudo systemctl start gatewaycli
 ```
+
+With the socket unit, `stop gatewaycli.socket gatewaycli` and `start
+gatewaycli.socket gatewaycli` instead: otherwise a station that connects
+meanwhile starts the gateway from a half-copied directory.
 
 What it keeps stays where it is. The unit stays as it is, too, unless the
 command line is to change: then step 3 again, and `sudo systemctl
@@ -201,21 +267,61 @@ Each line carries its priority, so `-p warning` finds the warnings and what
 is worse. The journal keeps the time. The same lines are in the log files
 under `/var/log/gatewaycli`, and on the **Logs** page.
 
-The unit's `# WatchdogSec=30s` is the watchdog: without the `#`, systemd
-restarts a gateway that stops answering it.
+The unit's `# WatchdogSec=30s` is the watchdog: without the `#` and after
+`sudo systemctl daemon-reload` and a restart, the gateway tells systemd every
+few seconds that it is alive. When it stops doing so for 30 seconds, systemd
+kills it and starts it again; the journal says `Watchdog timeout (limit
+30s)!` and `Failed with result 'watchdog'`, and `systemctl show gatewaycli -p
+NRestarts` counts the restarts.
+
+
+## When something is wrong
+
+`systemctl status gatewaycli` and `journalctl -u gatewaycli -n 50` say why.
+
+- **It stays *failed*, `status=1/FAILURE` or `2`.** The gateway refused its
+  command line (2) or its configuration file, or could not have a port (1) -
+  the journal says which, as in `The gateway could not start: The charging
+  station server could not be given port 2354: something else is already
+  listening on it.` These are not restarted, as starting again would change
+  none of them. Repair it, then `sudo systemctl restart gatewaycli`.
+- **Who holds a port:** `sudo ss -ltnp 'sport = :2354'`.
+- **A port below 1024 cannot be had** (`a port below 1024 is given only to a
+  process with the capability ...`). One on the command line is granted by
+  the unit of step 3, one of the configuration file is not - use the socket
+  unit of step 7, or see the README.
+- **The socket unit is *inactive*** - `Failed to listen` in `journalctl -u
+  gatewaycli.socket`, and no line *accepts on the socket systemd handed
+  over* in the gateway's journal. It was started while the gateway ran: stop
+  both, then start `gatewaycli.socket` before `gatewaycli`, as in step 7.
+- **It restarts again and again.** `systemctl show gatewaycli -p NRestarts`
+  counts; the journal has what it said before each crash, and the watchdog's
+  `Watchdog timeout` where it hung.
+- **SSH lets you not in.** The key the gateway was given is the line of
+  `/etc/gatewaycli/you.pub` - `journalctl -u gatewaycli | grep -i ssh` says
+  which key signed in or why one was turned away. Without
+  `--authorize-ssh-key`, the key of the first start is in `first-start.txt`.
+- **No station gets in.** `ss -ltn | grep 2354` shows whether the station
+  port listens - it is off until switched on (step 5); the firewall (step 6);
+  and the journal says why a station was turned away (`journalctl -u
+  gatewaycli | grep station`).
+- **`first-start.txt` is not there.** It is written at the first start alone,
+  when there are no accounts yet, and stays until you delete it.
 
 
 ## Removing it
 
 ```
-sudo systemctl disable --now gatewaycli
-sudo rm /etc/systemd/system/gatewaycli.service
+sudo systemctl disable --now gatewaycli.socket gatewaycli
+sudo rm -f /etc/systemd/system/gatewaycli.service /etc/systemd/system/gatewaycli.socket
 sudo systemctl daemon-reload
 sudo rm -rf /opt/gatewaycli /etc/gatewaycli
 ```
 
-What it kept stays behind until it is removed as well:
+Without a socket unit, `disable --now gatewaycli` alone. What it kept stays
+behind until it is removed as well, with the links systemd made to it:
 
 ```
 sudo rm -rf /var/lib/private/gatewaycli /var/log/private/gatewaycli
+sudo rm -f /var/lib/gatewaycli /var/log/gatewaycli
 ```

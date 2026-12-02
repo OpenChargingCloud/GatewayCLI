@@ -35,9 +35,9 @@ namespace cloud.charging.open.Gateway
     /// What every kind of node's program does is the node's: the switches and
     /// the words -h explains them with, why it could not be set up or could not
     /// start, what goes into the certificate store, the banner and the prompt.
-    /// A gateway adds nothing to any of them yet - no switch, no port and no
-    /// line of its own - so what is left here is which program this is, and
-    /// the gateway it makes.
+    /// A gateway adds no switch and no line of its own - only the port of its
+    /// charging stations to the .socket unit --systemd-socket writes - so what
+    /// is left here is which program this is, and the gateway it makes.
     /// </remarks>
     public class Program
     {
@@ -74,7 +74,12 @@ namespace cloud.charging.open.Gateway
             // Every node's switches; a gateway has none of its own.
             var arguments = NodeArguments.Parse(Arguments);
 
-            if (arguments.Refused(Usage) is Int32 refused)
+            // The charging stations' port is the configuration file's, which is
+            // not there when the units are written: its default goes into the
+            // .socket unit beside the web interface and SSH. It listens on every
+            // address, --any or not, as the station server does.
+            if (arguments.Refused(Usage,
+                                  MoreListens: [ $"ListenStream={Gateway.DefaultStationServerPort}" ]) is Int32 refused)
                 return refused;
 
             if (arguments.RefuseTheRest(Usage) is Int32 unknown)

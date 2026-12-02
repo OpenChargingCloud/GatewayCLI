@@ -856,7 +856,8 @@ does, without a line of its own - [WWCP_Node's
 README](https://github.com/OpenChargingCloud/WWCP_Node#running-under-systemd)
 says how in full. **[docs/systemd.md](docs/systemd.md) is the installation
 step by step**: building it for the target, the unit, the first sign-in, the
-firewall, updating and removing it. In short, `--systemd-unit` writes the unit
+firewall, the socket unit, reloading, the watchdog, updating, what to do
+when it does not start, and removing it. In short, `--systemd-unit` writes the unit
 instead of starting the gateway, and the unit starts it with the rest of the
 command line:
 
@@ -901,7 +902,10 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 ```
 
-in the unit instead of its empty `CapabilityBoundingSet=`. Without them the
+in the unit instead of its empty `CapabilityBoundingSet=` - or a socket unit,
+whose ports systemd binds itself: `--systemd-socket` writes one with the
+station server's 2354 beside the web interface and SSH, a line to change to
+443 there ([docs/systemd.md](docs/systemd.md), step 7). Without either, the
 gateway cannot take the port, does not start, and exits with 1 - which the
 unit does not restart (`RestartPreventExitStatus=1 2`), so it stays failed
 with the reason in the journal. A crash is restarted.
