@@ -865,7 +865,7 @@ command line:
 dotnet publish GatewayCLI --configuration Release --runtime linux-x64 --output /opt/gatewaycli
 mkdir -p /etc/gatewaycli
 cp you.pub /etc/gatewaycli/
-/opt/gatewaycli/GatewayCLI --systemd-unit --any --authorize-ssh-key root=/etc/gatewaycli/you.pub > /etc/systemd/system/gatewaycli.service
+/opt/gatewaycli/cloud.charging.open.Gateway --systemd-unit --any --authorize-ssh-key root=/etc/gatewaycli/you.pub > /etc/systemd/system/gatewaycli.service
 systemctl daemon-reload
 systemctl enable --now gatewaycli
 journalctl -u gatewaycli -f

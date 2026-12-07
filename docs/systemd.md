@@ -27,7 +27,7 @@ target needs the .NET 11 runtime (`Microsoft.NETCore.App` 11 - `dotnet
 `--runtime linux-arm64` instead.
 
 The web interface is built and embedded on the way, so `publish/gatewaycli`
-is everything: the program `GatewayCLI` and the assemblies beside it.
+is everything: the program `cloud.charging.open.Gateway` and the assemblies beside it.
 
 
 ## 2. Put it on the target
@@ -41,7 +41,7 @@ and on the target:
 ```
 sudo mkdir -p /opt/gatewaycli
 sudo cp -r ~/gatewaycli/. /opt/gatewaycli/
-sudo chmod +x /opt/gatewaycli/GatewayCLI
+sudo chmod +x /opt/gatewaycli/cloud.charging.open.Gateway
 ```
 
 The `chmod` is needed where the build machine is Windows: its files arrive
@@ -63,7 +63,7 @@ The gateway writes its own unit, with the command line it is to be started
 with:
 
 ```
-/opt/gatewaycli/GatewayCLI --systemd-unit --any --authorize-ssh-key root=/etc/gatewaycli/you.pub | sudo tee /etc/systemd/system/gatewaycli.service
+/opt/gatewaycli/cloud.charging.open.Gateway --systemd-unit --any --authorize-ssh-key root=/etc/gatewaycli/you.pub | sudo tee /etc/systemd/system/gatewaycli.service
 ```
 
 Everything beside `--systemd-unit` goes into the unit's `ExecStart=` as it
@@ -154,7 +154,7 @@ port below 1024 needs no capability. Write it with the same switches as the
 unit in step 3, but without `--authorize-ssh-key`, which is not about ports:
 
 ```
-/opt/gatewaycli/GatewayCLI --systemd-socket --any | sudo tee /etc/systemd/system/gatewaycli.socket
+/opt/gatewaycli/cloud.charging.open.Gateway --systemd-socket --any | sudo tee /etc/systemd/system/gatewaycli.socket
 sudo systemctl daemon-reload
 sudo systemctl stop gatewaycli
 sudo systemctl enable --now gatewaycli.socket
@@ -242,7 +242,7 @@ sudo systemctl stop gatewaycli
 sudo rm -rf /opt/gatewaycli
 sudo mkdir -p /opt/gatewaycli
 sudo cp -r ~/gatewaycli/. /opt/gatewaycli/
-sudo chmod +x /opt/gatewaycli/GatewayCLI
+sudo chmod +x /opt/gatewaycli/cloud.charging.open.Gateway
 sudo systemctl start gatewaycli
 ```
 
