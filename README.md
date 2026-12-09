@@ -310,12 +310,13 @@ own, which the stations pin rather than check a chain: made on the same page,
 with `POST /api/v1/certificates/serverKeys/ocpp`, or with `serverKeys create`
 at the command line (see below), and shown in a self-signed
 carrier certificate valid from 1970 to 9999 wherever no certificate issued for
-the key is valid. A new key is announced as the next one first - its key pin
-handed to the stations - and only shown once somebody switches to it
-(`POST /api/v1/certificates/serverKeys/ocpp/switch`, which may name the key pin
-it expects); a key never takes the place of what is shown by itself, and the
-current key's carrier cannot be deleted or switched off. The CSMS is told of
-every switch over OCPP. Where nothing is valid, the port goes on showing the
+the key is valid. The port holds two, three or more such keys, each valid from
+an optional start until an optional end, and presents the newest one already
+valid: a key made with a start ahead has its key pin handed to the stations
+first and is presented from its start on, and a start or an end is written
+later with `PATCH /api/v1/certificates/serverKeys/ocpp/{key}` or `serverKeys
+window`. Nothing switches but by those times, and the presented key's carrier
+cannot be deleted or switched off. The CSMS is told of every switch over OCPP. Where nothing is valid, the port goes on showing the
 last certificate it showed rather than none, so that a station is never locked
 out by a certificate that ran out. Whether the port encrypts at all is decided
 when the station server starts: with something to present, and a
@@ -391,16 +392,20 @@ may. Both commands are WWCP_OCPP_Node's, shared with the local controller.
 
 ```
 serverKeys
-serverKeys create
+serverKeys create [<algorithm>] [from <time>] [until <time>]
+serverKeys window <key> [from <time>|-] [until <time>|-]
 serverKeys next
 serverKeys switch
 ```
 
-It lists the key pin the stations pin, the next one announced beside it and
-every other key; `create` makes the key where the port presents none yet,
-`next` announces the next one, whose pin is handed to the stations, and
-`switch` presents it from the next handshake on - an algorithm such as
-`ecdsa-p384` may follow `create` and `next`. Listing needs reading the
+It lists the key presented, the key pins the stations are to have and every
+key with its state - presented, valid, ahead or ended -, its start and its end;
+`create` makes a key beside the others, valid from its start - from when it is
+made where none is given - until its end, and `window` gives a key, named by
+its id or key pin, another start or end, `-` for none. A time is local, as
+`2027-01-01T10:00`, or UTC, as `2027-01-01T09:00Z`, or `now`. `next` and
+`switch` are the steps of before: a key without a start yet, and its start now.
+An algorithm such as `ecdsa-p384` may follow `create` and `next`. Listing needs reading the
 gateway's `certificates`, which an operator may; the rest needs changing them,
 which only a `systemadmin` may. It is WWCP_OCPP_Node's too.
 
