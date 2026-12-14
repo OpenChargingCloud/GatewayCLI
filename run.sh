@@ -3,6 +3,7 @@
 # Start the gateway with whatever was passed here, e.g.
 #
 #   ./run.sh --any --port 2353
+#   CONFIGURATION=Release ./run.sh --any --port 2353
 #
 # --help lists the switches.
 #
@@ -14,4 +15,24 @@
 set -e
 cd "$(dirname "$0")"
 
-dotnet run --no-build --no-restore --project GatewayCLI -- "$@"
+config="${CONFIGURATION:-}"
+if [ -z "$config" ]; then
+    release_dll="GatewayCLI/bin/Release/net11.0/cloud.charging.open.Gateway.dll"
+    debug_dll="GatewayCLI/bin/Debug/net11.0/cloud.charging.open.Gateway.dll"
+    if [ -f "$release_dll" ] && [ -f "$debug_dll" ]; then
+        if [ "$release_dll" -nt "$debug_dll" ]; then
+            config="Release"
+        else
+            config="Debug"
+        fi
+    elif [ -f "$release_dll" ]; then
+        config="Release"
+    elif [ -f "$debug_dll" ]; then
+        config="Debug"
+    else
+        echo "GatewayCLI is not built yet. Run 'dotnet build GatewayCLI.slnx' first." >&2
+        exit 1
+    fi
+fi
+
+exec dotnet run --configuration "$config" --no-build --no-restore --project GatewayCLI -- "$@"

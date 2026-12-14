@@ -146,9 +146,8 @@ jobs:
       # store out of nothing, and the web interface turns out to be inside the
       # assembly rather than merely to have been built.
       #
-      # Linux only: starting a process in the background, waiting for it and
-      # stopping it again is one shell to get right rather than two. The
-      # Windows leg answers the smaller question below.
+      # Both legs run the same check — bash on Debian, PowerShell on Windows —
+      # so a platform-specific startup regression is caught before release.
       #
       # Everything it writes goes to a temporary directory: a first start makes
       # an account store, a certificate store and a log file, and none of that
@@ -247,11 +246,157 @@ jobs:
               exit 1
           fi
 
-      # The same question in the form the other leg can answer without process
-      # control: the entry assembly loads, its arguments parse, it exits 0.
-      - name: The gateway runs (Windows)
+      # The same startup check on Windows, in PowerShell: --help exits 0, then
+      # the gateway starts with redirected stdin (no interactive prompt, as
+      # "< /dev/null" on Debian), serves "/" with "<title>Gateway</title>",
+      # shuts "/api/v1/status" with 401, and answers with an SSH-2.0 banner on
+      # port 22123.
+      - name: The gateway starts and answers (Windows)
         if: runner.os == 'Windows'
-        run: dotnet GatewayCLI/bin/Release/net11.0/cloud.charging.open.Gateway.dll --help
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          dotnet GatewayCLI/bin/Release/net11.0/cloud.charging.open.Gateway.dll --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $base = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
+          $tmp  = Join-Path $base ("gateway-smoke-" + [Guid]::NewGuid().ToString('N').Substring(0, 12))
+          New-Item -ItemType Directory -Path $tmp | Out-Null
+          $emptyIn   = Join-Path $tmp 'stdin.empty'
+          $stdoutLog = Join-Path $tmp 'stdout.log'
+          $stderrLog = Join-Path $tmp 'stderr.log'
+          Set-Content -Path $emptyIn -Value '' -NoNewline
+
+          $proc = Start-Process -FilePath 'dotnet' `
+              -ArgumentList @(
+                  'GatewayCLI/bin/Release/net11.0/cloud.charging.open.Gateway.dll',
+                  '--port',     '18123',
+                  '--ssh-port', '22123',
+                  '--accounts', (Join-Path $tmp 'accounts'),
+                  '--config',   (Join-Path $tmp 'configuration.json'),
+                  '--log-file', (Join-Path $tmp 'logs')
+              ) `
+              -NoNewWindow -PassThru `
+              -RedirectStandardInput  $emptyIn `
+              -RedirectStandardOutput $stdoutLog `
+              -RedirectStandardError  $stderrLog
+
+          $root       = 0
+          $rootBody   = ''
+          $api        = 0
+          $sshBanner  = ''
+          $wasRunning = $false
+
+          try {
+              $http = [System.Net.Http.HttpClient]::new()
+              $http.Timeout = [TimeSpan]::FromSeconds(5)
+              try {
+                  for ($i = 0; $i -lt 60; $i++) {
+                      try {
+                          $resp     = $http.GetAsync('http://127.0.0.1:18123/').GetAwaiter().GetResult()
+                          $root     = [int]$resp.StatusCode
+                          $rootBody = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                          $resp.Dispose()
+                          break
+                      } catch {
+                          if ($proc.HasExited) { break }
+                          Start-Sleep -Seconds 1
+                      }
+                  }
+
+                  try {
+                      $resp = $http.GetAsync('http://127.0.0.1:18123/api/v1/status').GetAwaiter().GetResult()
+                      $api  = [int]$resp.StatusCode
+                      $resp.Dispose()
+                  } catch {
+                      $api = 0
+                  }
+              } finally {
+                  $http.Dispose()
+              }
+
+              try {
+                  $tcp = [System.Net.Sockets.TcpClient]::new()
+                  try {
+                      if ($tcp.ConnectAsync('127.0.0.1', 22123).Wait(5000)) {
+                          $stream = $tcp.GetStream()
+                          $stream.ReadTimeout = 5000
+                          $reader = [System.IO.StreamReader]::new($stream)
+                          $line   = $reader.ReadLine()
+                          if ($null -ne $line) { $sshBanner = $line.Trim() }
+                      }
+                  } finally {
+                      $tcp.Dispose()
+                  }
+              } catch {
+                  $sshBanner = ''
+              }
+
+              $wasRunning = -not $proc.HasExited
+          } finally {
+              if (-not $proc.HasExited) {
+                  try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch {}
+                  try { $null = $proc.WaitForExit(5000) } catch {}
+              }
+          }
+
+          Write-Output ("GET /                -> {0:D3}" -f $root)
+          Write-Output ("GET /api/v1/status   -> {0:D3}" -f $api)
+          Write-Output ("SSH 22123            -> {0}"    -f ($(if ($sshBanner) { $sshBanner } else { 'nothing' })))
+
+          # What the banner says this was built from - in every run, not only a
+          # red one, as on Debian.
+          if (Test-Path $stdoutLog) {
+              $inBuiltFrom = $false
+              foreach ($line in Get-Content $stdoutLog) {
+                  if ($line -match '^  built from') { $inBuiltFrom = $true }
+                  elseif ($inBuiltFrom -and $line -notmatch '^                 ') { $inBuiltFrom = $false }
+                  if ($inBuiltFrom) { Write-Output $line }
+              }
+          }
+
+          $fault = $false
+          if ($root -ne 200) {
+              Write-Output 'The web interface did not answer.'
+              $fault = $true
+          } elseif ($rootBody -notlike '*<title>Gateway</title>*') {
+              Write-Output 'Something answered, but it is not the embedded web interface.'
+              $fault = $true
+          }
+          if ($api -ne 401) {
+              Write-Output "The JSON API answered $api where 401 was expected: it is supposed to be shut to anyone not signed in."
+              $fault = $true
+          }
+          if ($sshBanner -notlike 'SSH-2.0-*') {
+              Write-Output 'The SSH server did not answer on 22123.'
+              $fault = $true
+          }
+
+          if ($fault) {
+              Write-Output ''
+              if ($wasRunning) {
+                  Write-Output 'It was still running when it was asked.'
+              } else {
+                  Write-Output 'It was no longer running when it was asked.'
+              }
+              Write-Output 'What it said, without secrets:'
+              $inKey = $false
+              foreach ($logFile in @($stdoutLog, $stderrLog)) {
+                  if (Test-Path $logFile) {
+                      foreach ($line in Get-Content $logFile) {
+                          if ($line -match 'BEGIN .*PRIVATE KEY') { $inKey = $true; continue }
+                          if ($line -match 'END .*PRIVATE KEY')   { $inKey = $false; continue }
+                          if (-not $inKey -and $line -notmatch '(?i)password') { Write-Output $line }
+                      }
+                  }
+              }
+              Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+              exit 1
+          }
+
+          Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 
       # The console log answers "did it pass" and almost nothing else. TRX keeps,
       # per test: outcome, duration, error message, stack trace, and the reason
