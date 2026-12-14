@@ -195,7 +195,7 @@ gatewaycli.socket gatewaycli`.
 | `/etc/gatewaycli/you.pub` | the key given to `root` at every start |
 | `/etc/systemd/system/gatewaycli.service` | the unit |
 | `/etc/systemd/system/gatewaycli.socket` | the socket unit, where there is one (step 7) |
-| `/var/lib/gatewaycli/` | everything the gateway keeps: `configuration.json`, the accounts, the certificate store, the SSH host key, its connections (`connections/`) and what is held back for a CSMS (`ocpp-buffer/`) |
+| `/var/lib/gatewaycli/` | everything the gateway keeps: `configuration.json`, `known-servers.json`, the accounts, the certificate store, the SSH host key, its connections (`connections/`), what is held back for a CSMS (`ocpp-buffer/`), and its station server stores (`websocket-logins.json`, `ocpp-client-trust/`, `ocpp-server-keys/`) |
 | `/var/log/gatewaycli/` | its log files, the metrological log among them - what SFTP serves under `/logs` |
 
 The unit runs the gateway as a user systemd makes up for it
@@ -230,7 +230,7 @@ and the chains the station port accepts for client certificates. It also
 opens the log file anew, for logrotate. The configuration file is not read
 again: its ports and addresses take a restart. The journal says
 `Reloading: ...` and `Reloaded.`, and what could not be read. More in
-WWCP_Node's README, [Reloading](../libs/WWCP_Node/README.md#reloading).
+WWCP_Node's README, [Reloading](https://github.com/OpenChargingCloud/WWCP_Node#reloading).
 
 
 ## Updating

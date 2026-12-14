@@ -260,14 +260,14 @@ paket-files/
 __pycache__/
 *.pyc
 
-# The accounts of a running local controller: password hashes and the cookies
-# of whoever is signed in, and nobody else's business. Written at the first
+# The accounts of a running gateway: password hashes and the cookies of
+# whoever is signed in, and nobody else's business. Written at the first
 # start beside the solution. Anchored, so that it stays this one directory and
 # does not quietly swallow a source folder of the same name.
 /accounts/
 
-# What a running local controller is configured as: its name servers, its time
-# server and what it calls itself in OCPP. A property of this particular
+# What a running gateway is configured as: its name servers, its time
+# servers and what it calls itself in OCPP. A property of this particular
 # installation, not of the source.
 configuration.json
 
@@ -277,19 +277,12 @@ configuration.json
 # A record of what this machine saw, like the log, and not of the source.
 known-servers.json
 
-# What a running local controller writes beside itself: the logins its charging
-# stations sign in with, and what it signs in to the CSMS with. Both are
-# credentials of this installation and none of the source's business - and the
-# second one cannot even be hashed, because saying it is what it is for.
-#
+# Legacy credentials file of an older installation (replaced by /connections/).
 # Ignored rather than merely uncommitted, because the build stamp calls a tree
-# dirty when git reports anything at all, untracked files included. A file the
-# controller writes at every start would otherwise mark every build dirty, and
-# a marker nobody believes is worse than no marker.
-ocpp-stations.json
+# dirty when git reports anything at all, untracked files included.
 csms-credentials.json
 
-# The sign-in this controller was given before it had an accounts directory:
+# The sign-in before the gateway had an accounts directory:
 # one user and a PBKDF2 hash of their password, in a file nothing reads any
 # more. Ignored rather than deleted - it is somebody's credential, and throwing
 # away a password hash is not a thing to do as housekeeping.
@@ -330,9 +323,9 @@ web-login.json
 /ocpp-client-trust/
 /ocpp-server-keys/
 
-# Its SSH host key, the private half of who this vehicle is to every SSH
+# Its SSH host key, the private half of who this gateway is to every SSH
 # client: made at the first start with the SSH server on, and kept beside the
-# configuration file. Whoever has it can pose as this vehicle to anybody who
+# configuration file. Whoever has it can pose as this gateway to anybody who
 # trusted it once - more to lose than the certificate store, and anchored the
 # same way. The public keys allowed to sign in live below /accounts/ already.
 /ssh/

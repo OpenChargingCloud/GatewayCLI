@@ -78,9 +78,10 @@ dotnet run --project GatewayCLI
 ```
 
 The build needs the .NET 11 SDK and Node.js. The npm step runs only when
-something changed under `libs/Gateway/Gateway/Frontend/src`, or under
-`libs/WWCP_Node/Frontend/src`, which holds what the web interface of every
-kind of node shares and is bundled in as `@node/...`. `dotnet build
+something changed under `libs/Gateway/Gateway/Frontend/src`, under
+`libs/WWCP_Node/Frontend/src` (shared by every kind of node and bundled in as
+`@node/...`), or under `libs/WWCP_OCPP/WWCP_OCPP_Node/Frontend/src` (shared by
+every OCPP node and bundled in as `@ocpp/...`). `dotnet build
 -p:SkipFrontendBuild=true` leaves the npm step out and reuses whatever is in
 `libs/Gateway/Gateway/Frontend/dist`.
 
@@ -144,17 +145,18 @@ Who may do what is decided by four roles when the configuration file says
 nothing else, each a user group of the HTTPExt API. What a role may do is an
 operation - `read`, `edit` or `run` - on a resource: the node's
 `configuration`, `dns`, `nts`, `certificates`, `ssh`, `log` and the rest of
-WWCP_Node's, and the gateway's `connections` - where it dials and what it signs
-in with there, under the name a charging station gives them - and `stations` -
-its station server and the stations that may sign in to it, under the name a
-local controller gives them.
+WWCP_Node's, and the gateway's `connections` - where it connects and what it
+signs in with there, under the name a charging station gives them -,
+`stations` - its station server and the stations that may sign in to it, under
+the name a local controller gives them - and `commissioning` - a commissioning
+tool speaking OCPP over the gateway's SSH server.
 
 | role          | may                                                                                                                    |
 |---------------|------------------------------------------------------------------------------------------------------------------------|
-| `viewer`      | read everything: the configuration, the connections, the stations, the certificates, the SSH server, the log           |
+| `viewer`      | read everything: the configuration, the connections, the stations, commissioning, the certificates, the SSH server, the log |
 | `support`     | see what is going on and restart an idle node, and nothing else                                                        |
 | `operator`    | read everything, ask a name server or a time server something, and test a connection                                   |
-| `systemadmin` | everything: change the name servers, the time servers, the connections, the stations, the certificates and the SSH server |
+| `systemadmin` | everything: change the name servers, the time servers, the connections, the stations, commissioning, the certificates and the SSH server |
 
 `viewer`, `support` and `systemadmin` are the node's, `operator` is the gateway's, in
 `libs/Gateway/Gateway/GatewayAccess.cs`. The account made at the first start is
@@ -251,6 +253,9 @@ The clock of the gateway is checked against every group switched on - the legal
 one every fifteen minutes unless its `checkEverySeconds` says otherwise.
 It is never set from the answer: that is the operating system's business, and
 a button that stepped the clock of a running gateway would be a surprise.
+The `localTime` section of the configuration file sets the gateway's local time
+zone (also exposed through `ClockCtrlr.TimeZone`, `TimeOffset` and
+`NextTransition`).
 `GET /api/v1/clock` says, to anybody signed in, what time it is here, the groups
 it is checked against, when it was last checked and how far off it was then.
 
@@ -295,10 +300,17 @@ configuration file, the same pages and the same JSON API
   (OCPP's security profiles) and the OCPP versions it takes, the names it is
   reachable as, TLS, connection limits, pings, logging, and OCPP over the
   gateway's SSH server.
-- **Logins and groups** are who may sign in, under the name its address ends
+- **WebSocket logins** are who may sign in, under the name its address ends
   with: by password, one-time password, SSH key, client certificate or the key
   pin of one, under the rules of its login group.
 - **Accepted chains** are what a station's own certificate has to lead to.
+- **Commissioning** switches OCPP commissioning over the gateway's SSH server
+  on and off (`commissioning` resource).
+- **OCPP log** (`/ocpp-log`) and **Device Model** (`/ocpp-device-model`) show
+  live OCPP 2.1 / 1.6 traffic (kept in memory only, for accounts with
+  `stations:edit`; see
+  [Gateway's README](https://github.com/OpenChargingCloud/Gateway#the-ocpp-log))
+  and the gateway's OCPP 2.1 Device Model.
 
 What the port presents is the certificate store's (see
 [Certificates](#certificates)): a **tlsServerIdentity** told the listener
@@ -922,7 +934,7 @@ with the reason in the journal. A crash is restarted.
 |---|---|
 | `GatewayCLI/` | the program: every node's switches and banner - WWCP_Node's, in a gateway's words - and the gateway it starts with them |
 | `GatewayCLI/PKISetup.cs` | the bench script that built a test PKI; kept for what it knows, not compiled |
-| `libs/Gateway/Gateway/` | the gateway itself - what kind of node it is, its roles, the kinds of certificate it keeps, who it is in OCPP and the OCPP node it dials with (`Gateway.Dialling.cs`), its station server (`Gateway.Serving.cs`), and its JSON API: the node's and that of every node that dials and serves, with nothing of its own on top yet |
+| `libs/Gateway/Gateway/` | the gateway itself - what kind of node it is, its roles (`GatewayAccess.cs`), its OCPP action permissions and signature policy (`GatewayActionPermissions.cs`, `Gateway.SignaturePolicy.cs`), the kinds of certificate it keeps, who it is in OCPP (`Configuration/OCPPConfiguration.cs`, `Gateway.Registration.cs`), the OCPP nodes it connects and forwards with (`Gateway.Connecting.cs`), its station server (`Gateway.Serving.cs`), and its JSON API (`HTTPAPI/GatewayHTTPAPI.cs`) |
 | `libs/Gateway/Gateway/CommandLine/` | the prompt, on WWCP_Node's `NodeCLI`, which brings what every node can be typed at, with `stationKeys`, `stationPins`, `stationTargets` and `serverKeys` of WWCP_OCPP_Node registered beside them - and a command of the gateway's own, one file each, once there is one |
 | `libs/Gateway/Gateway/Frontend/` | the web interface: TypeScript and SCSS, bundled by webpack together with what every node's pages stand on, imported as `@node/...`, and the pages of the connections and of the station server every node that dials and serves shares, imported as `@ocpp/...` - whose tests run here as well |
 | `libs/Gateway/GatewayTests/` | what kind of node a gateway is - its names, its roles, which of its kinds of certificate is on which page and offered what it may be for, its web interface over HTTPS and behind a trusted proxy, its command line, that it dials its CSMS and hangs up, that what is below it and a CSMS that dials are let in on its station server - and the node's conformance suite, asked of a gateway |
