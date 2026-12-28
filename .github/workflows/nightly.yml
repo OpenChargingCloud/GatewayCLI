@@ -76,9 +76,9 @@ jobs:
         run: dotnet build GatewayCLI.slnx --configuration Release
 
       # Every test project in the solution, which is what makes this different
-      # from the gate: GatewayTests and WWCP_Node_Tests plus Styx, Hermod, Norn,
-      # Urdr, WWCP_POI, WWCP_Core and WWCP_OCPP, all against each other at the
-      # versions pinned here.
+      # from the gate: GatewayTests and WWCP_Node_Tests plus Styx,
+      # MetrologicalCBOR.NET, COSE.NET, DCC.NET, Hermod, Norn, Urdr, WWCP_POI
+      # and WWCP_Core, all against each other at the versions pinned here.
       #
       # Three categories left out, and they are somebody else's decision rather
       # than ours: Hermod marks its live DNS probes "LiveDNS", Norn marks its
@@ -250,9 +250,16 @@ jobs:
   # gitlink and finds out by hand. That is exactly what this job does instead,
   # every night and without changing anything.
   #
-  # Informational throughout. A red here is news about a library, not a
-  # regression in this repository: the pinned combination is what CI gates, and
-  # it is unaffected. What this is for is the morning before the gitlinks move.
+  # A red here is news about the libraries, not a regression in this
+  # repository: the pinned combination is what CI gates, and it is unaffected.
+  # What this is for is the morning before the gitlinks move.
+  #
+  # The job is red when the build against the tips fails, and only then. It
+  # used to be green whatever happened, and from 2026-12-17 on nobody saw that
+  # nothing built any more: Styx had moved its CBOR into a repository of its
+  # own, which was no submodule here yet, and the tests were skipped without a
+  # word. A test that fails against the tips is said in an annotation and
+  # leaves the job green: there one flaky test would do it.
   #
   # One leg, because "does the new Hermod still compile against this gateway"
   # is not a question about the operating system.
@@ -287,13 +294,21 @@ jobs:
       #
       # --remote is what makes this a different question from a plain update: it
       # ignores the sha recorded here and takes the tip of the submodule's
-      # remote HEAD, which for all of these is master. Not --recursive: none of
-      # them has submodules of its own.
+      # remote HEAD, which for all of these is master. Not --recursive: the
+      # MetrologicalCBOR.NET that COSE.NET carries as a submodule of its own is
+      # not the one the build takes - Directory.Build.props points it at
+      # libs/MetrologicalCBOR.NET, which moves here like every other.
+      #
+      # The foreach then lays out, inside each moved submodule, the submodules
+      # its tip records, at the shas that tip pins: the checkout above only
+      # knew those of the pinned commits. Not a plain update --init --recursive,
+      # which would put every submodule moved here back to its pin.
       - name: Move every submodule to its tip
         shell: bash
         run: |
           git submodule status | awk '{ print $2, $1 }' > "$RUNNER_TEMP/pinned.txt"
           git submodule update --remote
+          git submodule foreach --quiet 'git submodule update --init --recursive'
           {
             echo '## The submodules at their tips'
             echo
@@ -308,7 +323,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Build against the tips (informational)
+      - name: Build against the tips
         id: build
         continue-on-error: true
         run: dotnet build GatewayCLI.slnx --configuration Release
@@ -317,6 +332,7 @@ jobs:
       # hang is named after 15 minutes, a crash as it happens. Nothing is
       # uploaded from this job, so the name in the console is what is kept.
       - name: Test against the tips (informational)
+        id: test
         if: steps.build.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 120
@@ -329,8 +345,16 @@ jobs:
           {
             echo
             echo "Build against the tips: ${{ steps.build.outcome }}"
+            echo "Tests against the tips: ${{ steps.test.outcome }}"
             echo
-            echo 'Informational. The gitlinks in this repository are unchanged and'
-            echo 'CI gates them as they are; this only says what advancing them'
-            echo 'would cost today.'
+            echo 'The gitlinks in this repository are unchanged and CI gates them as'
+            echo 'they are; this only says what advancing them would cost today.'
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.test.outcome }}" = failure ]; then
+              echo "::warning title=Tests against the tips::Tests fail with the submodules at their tips - see the log of this job."
+          fi
+          # A build that did not run at all is the red of an earlier step.
+          if [ "${{ steps.build.outcome }}" = failure ]; then
+              echo "::error title=Build against the tips::The solution does not build with the submodules at their tips - advancing the gitlinks needs work here first."
+              exit 1
+          fi

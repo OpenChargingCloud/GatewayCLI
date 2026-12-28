@@ -349,10 +349,11 @@ beside the web interface on 2353, and not on a local controller's 2351:
 `"http3": true` takes WebSockets over HTTP/3 as well, on the UDP port of the
 same number - 2354/udp here, which a firewall has to let through as well. Off
 where the file says nothing, only on a port that is encrypted, and switched on
-and off at once on the **Charging stations** page. QUIC is handed its
-certificate when it starts, so HTTP/3 is started again whenever the port shows
-another one - a key switched to, a certificate that became valid or ran out;
-a station connected over HTTP/3 at that moment connects again. The section is the one a
+and off at once on the **Charging stations** page. HTTP/3
+asks for the certificate at every new connection, as TLS over TCP does: where
+the port shows another one - a key switched to, a certificate that became valid
+or ran out - the next connection is shown it, and HTTP/3 is not started again
+for it. The section is the one a
 charging station has; a gateway has one port for every version of OCPP, offers
 OCPP 1.6 where `subprotocols` names `"ocpp1.6"`. The fields of the section's
 former self, `ocppServer`, are refused - `port16` and `securityProfiles` -, and
